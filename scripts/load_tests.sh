@@ -144,7 +144,7 @@ count_nonempty_lines() {
 
 tool_is_exposed() {
   local tool_name="$1"
-  printf '%s\n' "$MCP_TOOL_NAMES" | grep -Fxq "$tool_name"
+  grep -Fx "$tool_name" <<< "$MCP_TOOL_NAMES"
 }
 
 send_request() {
