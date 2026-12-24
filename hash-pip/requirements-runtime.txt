@@ -39,11 +39,10 @@ uv==0.13.4 \
     --hash=sha256:fb0e2028d9a8929884344afb7d91d0f65d9783f640d28aede89fca3602bedde9
 
 # Package: setuptools
-# Version represented by these hashes: 84.0.0
+# Version represented by these hashes: 84.1.0
 # Upgraded from 83.0.0; fixes CVE-2025-47273.
-setuptools==84.0.0 \
-    --hash=sha256:51a52592b3b99e102b609654876bd65f19f999935166d1352678931132b0c670 \
-    --hash=sha256:f4695c21257f0d9b537ec2692c941d02ee143b7cc1276941349a546573b2ef73
+setuptools==84.1.0 \
+    --hash=sha256:5231689c6ac8156cd155cfb98c3fd6fb252c3e7e9bd3d78b64d3c55f132624c9
 
 # Package: wheel
 # Version represented by these hashes: 0.46.3
