@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 
+import importlib.util
 import pathlib
 import sys
 
@@ -11,6 +12,7 @@ def replace_once(path: pathlib.Path, old: str, new: str) -> None:
     if source.count(old) != 1:
         raise SystemExit(f"{path}: expected one compatibility target, found {source.count(old)}")
     path.write_text(source.replace(old, new), encoding="utf-8")
+    pathlib.Path(importlib.util.cache_from_source(str(path))).unlink(missing_ok=True)
 
 
 def main() -> None:
