@@ -26,7 +26,7 @@ TZ="$(aws ec2 describe-tags \
 if [[ -n "${TZ}" && "${TZ}" != "None" ]]; then
   if ! command -v timedatectl >/dev/null 2>&1; then
     echo "Warning: timedatectl is not available; skipping timezone update" >&2
-  elif ! timedatectl list-timezones 2>/dev/null | grep -Fxq -- "${TZ}"; then
+  elif ! grep -Fx -- "${TZ}" <<< "$(timedatectl list-timezones 2>/dev/null)"; then
     echo "Warning: invalid ProvostTimezone tag value '${TZ}'; skipping timezone update" >&2
   elif ! sudo timedatectl set-timezone "${TZ}"; then
     echo "Warning: failed to set timezone to '${TZ}'; continuing" >&2

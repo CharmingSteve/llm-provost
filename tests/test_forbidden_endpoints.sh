@@ -20,12 +20,12 @@ if ! command -v docker >/dev/null 2>&1; then
   exit 1
 fi
 
-if ! docker ps --format '{{.Names}}' | grep -qx "$CONTAINER_NAME"; then
+if ! grep -Fx "$CONTAINER_NAME" <<< "$(docker ps --format '{{.Names}}')"; then
   echo "container '$CONTAINER_NAME' is not running" >&2
   exit 1
 fi
 
-if ! docker ps --format '{{.Names}}' | grep -qx "$CLIENT_CONTAINER"; then
+if ! grep -Fx "$CLIENT_CONTAINER" <<< "$(docker ps --format '{{.Names}}')"; then
   echo "container '$CLIENT_CONTAINER' is not running" >&2
   exit 1
 fi
