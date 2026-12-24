@@ -11,14 +11,14 @@
 }
 
 @test "mcp-server.Dockerfile uses ARG BASE_PYTHON_IMAGE" {
-  run grep -E '^ARG BASE_PYTHON_IMAGE=python:3\.11-alpine@sha256:[a-f0-9]{64}$' mcp-server.Dockerfile
+  run grep -E '^ARG BASE_PYTHON_IMAGE=public\.ecr\.aws/docker/library/python:3\.15\.3-alpine@sha256:[a-f0-9]{64}$' mcp-server.Dockerfile
   [ "$status" -eq 0 ]
   run grep -E '^FROM \$\{BASE_PYTHON_IMAGE\}$' mcp-server.Dockerfile
   [ "$status" -eq 0 ]
 }
 
 @test ".env.versions pins python base image by digest" {
-  run grep -E '^BASE_PYTHON_IMAGE=public\.ecr\.aws/docker/library/python:3\.11-alpine@sha256:[a-f0-9]{64}$' .env.versions
+  run grep -E '^BASE_PYTHON_IMAGE=public\.ecr\.aws/docker/library/python:3\.15\.3-alpine@sha256:[a-f0-9]{64}$' .env.versions
   [ "$status" -eq 0 ]
 }
 
@@ -148,7 +148,7 @@
   [ "$status" -eq 0 ]
   run grep -E 'name: zizmor \(GitHub Actions security\)' .github/workflows/ci.yml
   [ "$status" -eq 0 ]
-  run grep -E 'python3 -m pip install zizmor==1\.24\.1' .github/workflows/ci.yml
+  run grep -E 'python3 -m pip install zizmor==1\.33\.1' .github/workflows/ci.yml
   [ "$status" -eq 0 ]
   run grep -E '^\s*zizmor \.github/workflows/$' .github/workflows/ci.yml
   [ "$status" -eq 0 ]
@@ -157,20 +157,14 @@
 @test "zizmor baseline config is narrow and pins only accepted workflow findings" {
   run grep -E '^rules:$' .github/zizmor.yml
   [ "$status" -eq 0 ]
-  run grep -E '^  dangerous-triggers:$' .github/zizmor.yml
-  [ "$status" -eq 0 ]
-  run grep -E '^      - increment-version\.yml:3$' .github/zizmor.yml
-  [ "$status" -eq 0 ]
   run grep -E '^  unpinned-uses:$' .github/zizmor.yml
   [ "$status" -eq 0 ]
   run grep -E '^      - ci\.yml$' .github/zizmor.yml
   [ "$status" -eq 0 ]
-  run grep -E '^      - increment-version\.yml$' .github/zizmor.yml
-  [ "$status" -eq 0 ]
   run grep -E '^  artipacked:$' .github/zizmor.yml
   [ "$status" -eq 0 ]
   count=$(grep -E '^      - ' .github/zizmor.yml | wc -l | tr -d ' ')
-  [ "$count" -eq 5 ]
+  [ "$count" -eq 2 ]
 }
 
 @test "CI does not contain stale hardcoded openresty SHA" {
@@ -191,16 +185,16 @@
   [ "$status" -eq 0 ]
 }
 
-@test "build-secure-push-test runs independently and pushes only on image changes" {
+@test "image publishing is gated by scans and restricted to main" {
   run grep -E '^  build-secure-push-test:' .github/workflows/ci.yml
   [ "$status" -eq 0 ]
-  run grep -E 'Detect image content changes' .github/workflows/ci.yml
+  run grep -E '^    needs: \[security-trivy\]$' .github/workflows/ci.yml
   [ "$status" -eq 0 ]
-  run grep -E 'if: env\.IMAGE_CHANGED == '\''true'\''' .github/workflows/ci.yml
+  run grep -E '^  publish-secure-images:' .github/workflows/ci.yml
   [ "$status" -eq 0 ]
-  run sh -c "awk '/^  build-secure-push-test:/{flag=1; next} /^  [a-zA-Z0-9_-]+:/{if(flag) exit} flag' .github/workflows/ci.yml | grep -E '^\\s+needs:'"
-  [ "$status" -ne 0 ]
-  run grep -E 'Step 4 \(Login & Push to ECR\) - Push tags' .github/workflows/ci.yml
+  run grep -F "github.ref == 'refs/heads/main'" .github/workflows/ci.yml
+  [ "$status" -eq 0 ]
+  run grep -E 'Commit validated release metadata' .github/workflows/ci.yml
   [ "$status" -eq 0 ]
 }
 
@@ -238,23 +232,22 @@
   [ "$status" -eq 0 ]
 }
 
-@test "requirements-runtime.txt pins pip to CVE-clean version 26.2" {
-  # pip==26.1.2 has PYSEC-2026-3721; pip 26.2 contains the fix.
-  run grep -E '^pip==26\.2 \\' hash-pip/requirements-runtime.txt
+@test "requirements-runtime.txt pins current CVE-clean pip" {
+  run grep -E '^pip==26\.3\.1 \\' hash-pip/requirements-runtime.txt
   [ "$status" -eq 0 ]
   # Must NOT contain the vulnerable version
   run grep -E '^pip==26\.0\.1' hash-pip/requirements-runtime.txt
   [ "$status" -ne 0 ]
 }
 
-@test "requirements-runtime.txt pip 26.2 hashes match known-good PyPI sha256" {
-  # Hashes sourced from https://pypi.org/pypi/pip/26.2/json
+@test "requirements-runtime.txt pip 26.3.1 hashes match known-good PyPI sha256" {
+  # Hashes sourced from https://pypi.org/pypi/pip/26.3.1/json
   # whl artifact sha256
-  run grep -F 'sha256:931c303696af6fa3417112103b1cad26890e5a07eccb5b99783700e33f2b8aad' \
+  run grep -F 'sha256:ee241985dd691cdaad474d27452e5014a546fb24b174c8b6419f8b77792c6a79' \
     hash-pip/requirements-runtime.txt
   [ "$status" -eq 0 ]
   # sdist artifact sha256
-  run grep -F 'sha256:2d8542afcc84cdd8e846c2b36b2861fad1da376dd98f8e7113e9108a3c331690' \
+  run grep -F 'sha256:5a08f47025d7d2502ca1434017098ba9ad26ab253cbfde8065aa4accc0d22afb' \
     hash-pip/requirements-runtime.txt
   [ "$status" -eq 0 ]
 }
@@ -309,52 +302,15 @@
   [ "$status" -eq 0 ]
 }
 
-@test "increment-version workflow keeps same-repo guard and anti-recursion branch exclusion" {
-  run grep -E "github\.event\.pull_request\.head\.repo\.full_name == github\.repository" .github/workflows/increment-version.yml
-  [ "$status" -eq 0 ]
-  run grep -E "startsWith\(github\.event\.pull_request\.head\.ref, 'version-bump/'\)" .github/workflows/increment-version.yml
-  [ "$status" -eq 0 ]
-}
-
-@test "increment-version workflow keeps current PR-activity trigger model" {
-  run grep -E '^  pull_request_target:$' .github/workflows/increment-version.yml
-  [ "$status" -eq 0 ]
-  run grep -E '^    types: \[opened, reopened, synchronize, ready_for_review\]$' .github/workflows/increment-version.yml
-  [ "$status" -eq 0 ]
-}
-
-@test "increment-version workflow keeps minimal write permission scope" {
-  run grep -E '^permissions:$' .github/workflows/increment-version.yml
-  [ "$status" -eq 0 ]
-  run grep -E '^  contents: write$' .github/workflows/increment-version.yml
-  [ "$status" -eq 0 ]
-  run grep -E '^[[:space:]]+(actions|pull-requests|packages|id-token): write$' .github/workflows/increment-version.yml
+@test "version release only runs after the main-branch gate" {
+  run test -e .github/workflows/increment-version.yml
   [ "$status" -ne 0 ]
-}
-
-@test "increment-version workflow does not execute checked-out repo scripts" {
-  run grep -E '(^|[[:space:]])(bash|sh|source)[[:space:]]+\./|(^|[[:space:]])\./[^[:space:]]+' .github/workflows/increment-version.yml
-  [ "$status" -ne 0 ]
-}
-
-@test "increment-version workflow keeps PR head ref usage bounded to current safe locations" {
-  count=$(grep -o 'github\.event\.pull_request\.head\.ref' .github/workflows/increment-version.yml | wc -l | tr -d ' ')
-  [ "$count" -eq 3 ]
-  run grep -E "!startsWith\(github\.event\.pull_request\.head\.ref, 'version-bump/'\)" .github/workflows/increment-version.yml
+  run grep -F "github.ref == 'refs/heads/main'" .github/workflows/ci.yml
   [ "$status" -eq 0 ]
-  run grep -E '^\s*ref: \$\{\{ github\.event\.pull_request\.head\.ref \}\}$' .github/workflows/increment-version.yml
+  run grep -E 'Bump patch version after validation' .github/workflows/ci.yml
   [ "$status" -eq 0 ]
-  run grep -E '^\s*PR_HEAD_REF: \$\{\{ github\.event\.pull_request\.head\.ref \}\}$' .github/workflows/increment-version.yml
+  run grep -E 'git add \.env\.versions version\.txt' .github/workflows/ci.yml
   [ "$status" -eq 0 ]
-}
-
-@test "increment-version workflow remains limited to version.txt patch bump operations" {
-  run grep -E 'git show origin/main:version\.txt' .github/workflows/increment-version.yml
-  [ "$status" -eq 0 ]
-  run grep -E '^\s*echo "\$new_version" > version\.txt$' .github/workflows/increment-version.yml
-  [ "$status" -eq 0 ]
-  run grep -E '^\s*git add version\.txt$' .github/workflows/increment-version.yml
-  [ "$status" -eq 0 ]
-  run grep -E '^\s*git push origin "HEAD:\$\{PR_HEAD_REF\}"$' .github/workflows/increment-version.yml
+  run grep -E 'git push origin "HEAD:main"' .github/workflows/ci.yml
   [ "$status" -eq 0 ]
 }
